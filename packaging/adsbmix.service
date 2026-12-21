@@ -1,5 +1,5 @@
 [Unit]
-Description=adsbmix - mélangeur de flux ADS-B / Mode S
+Description=adsbmix - ADS-B / Mode S feed mixer
 After=network-online.target
 Wants=network-online.target
 

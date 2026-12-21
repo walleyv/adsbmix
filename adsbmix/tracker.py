@@ -1,10 +1,10 @@
-"""Suivi des aéronefs : fusion des messages de toutes les sources."""
+"""Aircraft tracking: merges the messages of all sources."""
 import math
 
 from .decoder import (addr_to_hex, cpr_global_airborne, cpr_local,
                       haversine_km)
 
-# Durée de validité (s) des champs avant qu'ils ne disparaissent du JSON
+# How long (s) each field stays valid before it is dropped from the JSON
 FIELD_TTL = {"callsign": 600, "category": 600, "squawk": 120}
 DEFAULT_TTL = 60
 FIELDS = ("callsign", "category", "squawk", "alt_baro", "alt_geom", "gs",
@@ -46,13 +46,13 @@ class Aircraft:
 class Tracker:
     def __init__(self, location=None, max_range_km=0.0, timeout=300.0):
         self.aircraft = {}
-        self.location = location          # (lat, lon) du récepteur ou None
+        self.location = location          # receiver (lat, lon), or None
         self.max_range = max_range_km
         self.timeout = timeout
         self.total_messages = 0
         self.now = 0.0
 
-    # Validation des messages à parité superposée (DF0/4/5/16/20/21)
+    # Validation of messages with address/parity overlay (DF0/4/5/16/20/21)
     def is_known(self, addr):
         ac = self.aircraft.get(addr)
         return ac is not None and self.now - ac.last_reliable < 60
@@ -65,7 +65,7 @@ class Tracker:
         return ac
 
     def update(self, m, now, source, signal=None):
-        """Applique un message décodé. Met m['pos'] si une position est obtenue."""
+        """Applies a decoded message. Sets m['pos'] when a position is obtained."""
         self.now = now
         ac = self._get_or_create(m["addr"], now, m.get("reliable"))
         if ac is None:
@@ -95,7 +95,7 @@ class Tracker:
         return ac
 
     def update_sbs(self, s, now, source):
-        """Applique une ligne SBS déjà décodée (voir framing.parse_sbs)."""
+        """Applies an already parsed SBS line (see framing.parse_sbs)."""
         self.now = now
         ac = self._get_or_create(s["addr"], now, True)
         self.total_messages += 1
@@ -148,13 +148,13 @@ class Tracker:
                 method = "local"
         if pos is None or not self._range_ok(pos):
             return None
-        # Contrôle de vraisemblance : vitesse implicite depuis la dernière position
+        # Plausibility check: implied speed since the last position
         if ac.lat is not None and now - ac.pos_time < 120:
             dt = max(now - ac.pos_time, 0.5)
             dist = haversine_km(ac.lat, ac.lon, pos[0], pos[1])
             if dist > 2.0 + dt * (0.15 if surface else 1.0):
                 ac.pos_reject += 1
-                # une position globale répétée l'emporte sur une référence douteuse
+                # a repeated global position wins over a doubtful reference
                 if method != "global" or ac.pos_reject < 3:
                     return None
         ac.pos_reject = 0
@@ -171,7 +171,7 @@ class Tracker:
                 del ac.sources[src]
 
     # ------------------------------------------------------------------
-    # Export JSON (compatible avec le format aircraft.json de dump1090)
+    # JSON export (compatible with dump1090's aircraft.json format)
     # ------------------------------------------------------------------
     def to_json(self, now):
         out = []

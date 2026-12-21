@@ -1,4 +1,4 @@
-"""Tests unitaires : python3 -m unittest discover -s tests -v   (depuis la racine du projet)"""
+"""Unit tests: python3 -m unittest discover -s tests -v   (from the project root)"""
 import os
 import sys
 import unittest
@@ -65,7 +65,7 @@ class DecoderTests(unittest.TestCase):
 
     def test_address_parity(self):
         df4 = make_df4(0x4840D6, 38000)
-        self.assertIsNone(decode(df4))                       # adresse inconnue
+        self.assertIsNone(decode(df4))                       # unknown address
         m = decode(df4, is_known=lambda a: a == 0x4840D6)
         self.assertEqual(m["addr"], 0x4840D6)
         self.assertEqual(m["alt_baro"], 38000)
@@ -106,7 +106,7 @@ class FramingTests(unittest.TestCase):
         frame = encode_beast(IDENT, ts=0x1A1A1A1A1A1A, sig=0x1A)
         p = BeastParser()
         ev = []
-        for b in frame + frame:            # octet par octet
+        for b in frame + frame:            # byte by byte
             ev += p.feed(bytes((b,)))
         self.assertEqual(len(ev), 2)
         self.assertEqual(ev[0], ("modes", IDENT, 0x1A1A1A1A1A1A, 0x1A))
@@ -131,7 +131,7 @@ class FramingTests(unittest.TestCase):
         self.assertEqual(p.detected, "sbs3")
 
 
-# Trames réelles d'un Kinetic SBS-3 (port 10001)
+# Real frames from a Kinetic SBS-3 (port 10001)
 SBS3_DF17 = bytes.fromhex("1002 01 00fa509d 8d407f7b99096fa538049900 0000 1003 0243".replace(" ", ""))
 SBS3_DF4 = bytes.fromhex("1002 07 0013189c 2000199 34d2397 1003 e615".replace(" ", ""))
 
@@ -147,14 +147,14 @@ class Sbs3Tests(unittest.TestCase):
         ev = Sbs3Parser().feed(SBS3_DF17 + SBS3_DF4)
         self.assertEqual(len(ev), 2)
         df17, df4 = ev[0][1], ev[1][1]
-        self.assertEqual(syndrome(df17), 0)               # parité ADS-B recalculée
+        self.assertEqual(syndrome(df17), 0)               # ADS-B parity recomputed
         self.assertEqual(decode(df17)["addr"], 0x407F7B)
-        self.assertEqual(syndrome(df4), 0x4D2397)         # parité = CRC xor adresse
-        self.assertIsNone(decode(df4))                    # avion inconnu : rejeté
+        self.assertEqual(syndrome(df4), 0x4D2397)         # parity = CRC xor address
+        self.assertIsNone(decode(df4))                    # unknown aircraft: rejected
         self.assertIsNotNone(decode(df4, is_known=lambda a: a == 0x4D2397))
 
     def test_escaped_crc_and_chunks(self):
-        # cherche un corps dont le CRC contient 0x10 (doit être doublé)
+        # find a body whose CRC contains 0x10 (must be doubled)
         body = None
         for k in range(5000):
             cand = bytes((0x07,)) + k.to_bytes(4, "little") + make_df4(0x4840D6, 38000)

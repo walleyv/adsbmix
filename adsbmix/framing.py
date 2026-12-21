@@ -1,9 +1,9 @@
-"""Formats de flux : Beast binaire, AVR (texte), SBS-1/BaseStation (port 30003),
-binaire Kinetic SBS-1/SBS-3 (port 10001).
+"""Feed formats: Beast binary, AVR (text), SBS-1/BaseStation (port 30003),
+Kinetic SBS-1/SBS-3 binary (port 10001).
 
-Chaque parseur est incrémental : feed(octets) -> liste d'événements
-  ("modes", message_bytes, timestamp_ou_None, signal_ou_None)
-  ("sbs", ligne_str)
+Every parser is incremental: feed(bytes) -> list of events
+  ("modes", message_bytes, timestamp_or_None, signal_or_None)
+  ("sbs", line_str)
 """
 import datetime
 
@@ -18,7 +18,7 @@ _MAX_BUF = 64 * 1024
 
 
 class BeastParser:
-    LENS = {0x31: 2, 0x32: 7, 0x33: 14}   # '1' Mode A/C, '2' Mode S court, '3' long
+    LENS = {0x31: 2, 0x32: 7, 0x33: 14}   # '1' Mode A/C, '2' Mode S short, '3' long
 
     def __init__(self):
         self.buf = bytearray()
@@ -40,13 +40,13 @@ class BeastParser:
             t = buf[start + 1]
             plen = self.LENS.get(t)
             if plen is None:
-                # type inconnu ou paire d'échappement hors trame : resynchronisation
+                # unknown type, or an escape pair outside a frame: resynchronise
                 i = start + (2 if t == 0x1A else 1)
                 continue
             need = 7 + plen
             out = bytearray()
             j = start + 2
-            status = 0      # 0 complet, 1 incomplet, 2 perte de synchro
+            status = 0      # 0 complete, 1 incomplete, 2 lost sync
             while len(out) < need:
                 if j >= n:
                     status = 1
@@ -80,7 +80,7 @@ class BeastParser:
 
 
 class AvrParser:
-    """'*8D...;'  '@<12 hex horodatage>8D...;'  '%...;'  '<<12 ts><2 signal>...;'"""
+    """'*8D...;'  '@<12 hex timestamp>8D...;'  '%...;'  '<<12 ts><2 signal>...;'"""
 
     def __init__(self):
         self.buf = b""
@@ -158,25 +158,25 @@ def crc16_ccitt(data):
 
 
 def sbs3_rebuild(payload):
-    """Le SBS-3 remplace la parité Mode S : des zéros pour DF11/17/18, l'adresse
-    présumée de l'avion pour les autres. On recalcule la vraie parité ; les
-    DF0/4/5/16/20/21 restent ensuite soumis à la règle « avion déjà identifié »,
-    car le SBS-3 transmet aussi des réceptions douteuses."""
+    """The SBS-3 replaces the Mode S parity: zeros for DF11/17/18, the presumed
+    aircraft address for the others. We recompute the real parity; DF0/4/5/16/
+    20/21 then still go through the "aircraft already identified" rule, because
+    the SBS-3 also forwards doubtful receptions."""
     msg = bytearray(payload)
     df = msg[0] >> 3
     parity = crc24(bytes(msg[:-3]))
     if df not in (11, 17, 18):
-        parity ^= int.from_bytes(msg[-3:], "big")      # parité = CRC xor adresse
+        parity ^= int.from_bytes(msg[-3:], "big")      # parity = CRC xor address
     msg[-3:] = parity.to_bytes(3, "big")
     return bytes(msg)
 
 
 class Sbs3Parser:
-    """Flux binaire Kinetic SBS-1/SBS-3 (port 10001).
+    """Kinetic SBS-1/SBS-3 binary feed (port 10001).
 
-    Trame : DLE STX | type | horodatage 4 octets | message | DLE ETX | CRC-16 CCITT
-    (DLE = 0x10, doublé dans les données). Types 01 = ADS-B, 05 = Mode S long,
-    07 = Mode S court ; les autres (état du boîtier) sont ignorés.
+    Frame: DLE STX | type | 4-byte timestamp | message | DLE ETX | CRC-16 CCITT
+    (DLE = 0x10, doubled inside the data). Types 01 = ADS-B, 05 = Mode S long,
+    07 = Mode S short; the others (box status) are ignored.
     """
     MODES_TYPES = (0x01, 0x05, 0x07)
 
@@ -197,7 +197,7 @@ class Sbs3Parser:
                 break
             j = start + 2
             out = bytearray()
-            status = 0          # 0 trame complète, 1 incomplète, 2 resynchronisation
+            status = 0          # 0 complete frame, 1 incomplete, 2 resynchronise
             while True:
                 if j >= n:
                     status = 1
@@ -221,10 +221,10 @@ class Sbs3Parser:
                     j += 2
                     break
                 else:
-                    status = 2          # DLE STX ou octet invalide : nouvelle trame
+                    status = 2          # DLE STX or invalid byte: a new frame starts
                     break
             if status == 0:
-                # CRC-16 sur 2 octets, avec 0x10 doublé lui aussi
+                # 2-byte CRC-16, where 0x10 is doubled too
                 crc = bytearray()
                 while len(crc) < 2:
                     if j >= n:
@@ -262,8 +262,8 @@ class Sbs3Parser:
 
 
 class AutoParser:
-    """Détecte le format : on essaie chaque parseur sur les premiers octets
-    et on garde celui qui reconnaît le plus de messages."""
+    """Detects the format: every parser is tried on the first bytes and the
+    one that recognises the most messages is kept."""
 
     CANDIDATES = (("beast", BeastParser), ("sbs3", Sbs3Parser),
                   ("avr", AvrParser), ("sbs", SbsParser))
@@ -301,7 +301,7 @@ def make_parser(fmt):
 
 
 # --------------------------------------------------------------------------
-# Encodeurs
+# Encoders
 # --------------------------------------------------------------------------
 _BEAST_TYPE = {2: b"1", 7: b"2", 14: b"3"}
 
@@ -331,7 +331,7 @@ def _num(v):
 
 
 def encode_sbs(m, ac, now):
-    """Message décodé -> ligne SBS-1 (BaseStation), ou None."""
+    """Decoded message -> SBS-1 (BaseStation) line, or None."""
     df = m["df"]
     tc = m.get("tc")
     if df in (17, 18) and tc is not None:
@@ -409,7 +409,7 @@ def encode_sbs(m, ac, now):
 
 
 def parse_sbs(line):
-    """Ligne SBS-1 -> dict de champs utiles, ou None."""
+    """SBS-1 line -> dict of useful fields, or None."""
     f = line.split(",")
     if len(f) < 22 or f[0] != "MSG":
         return None
@@ -454,6 +454,6 @@ def parse_sbs(line):
 
 
 def sbs_dedup_key(line):
-    """Clé de déduplication SBS : on ignore les horodatages propres à chaque récepteur."""
+    """SBS de-duplication key: ignores the timestamps, which differ per receiver."""
     f = line.split(",")
     return ",".join(f[1:2] + f[4:5] + f[10:22])

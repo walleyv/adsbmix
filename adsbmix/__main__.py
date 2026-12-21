@@ -1,4 +1,4 @@
-"""Point d'entrée : python3 -m adsbmix [options]   (ou  python3 -m adsbmix @fichier.conf)"""
+"""Entry point: python3 -m adsbmix [options]   (or  python3 -m adsbmix @file.conf)"""
 import argparse
 import asyncio
 import logging
@@ -19,7 +19,7 @@ log = logging.getLogger("adsbmix")
 
 class _ArgParser(argparse.ArgumentParser):
     def convert_arg_line_to_args(self, line):
-        """Fichier @config : une ou plusieurs options par ligne, '#' = commentaire."""
+        """@config file: one or more options per line, '#' = comment."""
         line = line.split("#", 1)[0].strip()
         return line.split() if line else []
 
@@ -30,7 +30,7 @@ def _fmt(name, allowed):
 
 
 def parse_input(spec, server):
-    """[format:]host:port[:nom]  (connexion)   ou   [format:]port[:nom]  (serveur)."""
+    """[format:]host:port[:name]  (connect)   or   [format:]port[:name]  (server)."""
     parts = spec.split(":")
     fmt = _fmt(parts[0], INPUT_FORMATS) if parts else None
     if fmt:
@@ -46,22 +46,22 @@ def parse_input(spec, server):
         name = parts[2] if len(parts) > 2 else None
         return fmt, host, port, name
     except (IndexError, ValueError):
-        raise SystemExit("spécification d'entrée invalide : %r" % spec)
+        raise SystemExit("invalid input specification: %r" % spec)
 
 
 def parse_output(spec, server):
-    """format:port  (serveur)   ou   format:host:port  (connexion)."""
+    """format:port  (server)   or   format:host:port  (connect)."""
     parts = spec.split(":")
     fmt = _fmt(parts[0], OUTPUT_FORMATS)
     if not fmt:
-        raise SystemExit("format de sortie inconnu dans %r (choix : %s ; alias : %s)"
+        raise SystemExit("unknown output format in %r (choices: %s; aliases: %s)"
                          % (spec, ", ".join(OUTPUT_FORMATS), ", ".join(FORMAT_ALIASES)))
     try:
         if server:
             return fmt, None, int(parts[1])
         return fmt, parts[1], int(parts[2])
     except (IndexError, ValueError):
-        raise SystemExit("spécification de sortie invalide : %r" % spec)
+        raise SystemExit("invalid output specification: %r" % spec)
 
 
 def parse_location(s):
@@ -73,50 +73,50 @@ def parse_location(s):
                 break
             if -90 <= lat <= 90 and -180 <= lon <= 180:
                 return lat, lon
-    raise SystemExit("position invalide : %r (attendu lat:lon, ex. 48.86:2.35)" % s)
+    raise SystemExit("invalid location: %r (expected lat:lon, e.g. 48.86:2.35)" % s)
 
 
 def build_parser():
     p = _ArgParser(
         prog="adsbmix", fromfile_prefix_chars="@",
-        description="Mélange plusieurs flux ADS-B/Mode S (Beast, AVR, SBS) et les "
-                    "redistribue (Beast, AVR, SBS-30003, JSON, carte web).",
-        epilog="Exemple : python3 -m adsbmix --inConnect 127.0.0.1:30005 "
-               "--inConnect beast:192.168.1.20:30005:toit --outServer sbs:35003 "
+        description="Mixes several ADS-B/Mode S feeds (Beast, AVR, SBS, SBS-3) and "
+                    "serves them again (Beast, AVR, SBS-30003, JSON, web map).",
+        epilog="Example: python3 -m adsbmix --inConnect 127.0.0.1:30005 "
+               "--inConnect beast:192.168.1.20:30005:roof --outServer sbs:35003 "
                "--outServer beast:35005 --web 8090 --location 48.86:2.35")
-    g = p.add_argument_group("entrées")
+    g = p.add_argument_group("inputs")
     g.add_argument("--inConnect", "--inConnectId", action="append", default=[],
-                   metavar="[FMT:]HOTE:PORT[:NOM]",
-                   help="se connecter à une source (FMT = auto|beast|avr|sbs|sbs3, défaut auto ; "
-                        "sbs3 = binaire Kinetic SBS-1/SBS-3, port 10001)")
+                   metavar="[FMT:]HOST:PORT[:NAME]",
+                   help="connect to a source (FMT = auto|beast|avr|sbs|sbs3, default auto; "
+                        "sbs3 = Kinetic SBS-1/SBS-3 binary, port 10001)")
     g.add_argument("--inServer", "--inServerId", action="append", default=[],
-                   metavar="[FMT:]PORT[:NOM]",
-                   help="écouter un port où des récepteurs poussent leurs données")
+                   metavar="[FMT:]PORT[:NAME]",
+                   help="listen on a port where receivers push their data")
     g.add_argument("--input-timeout", type=float, default=600, metavar="S",
-                   help="reconnexion si aucune donnée pendant S secondes (0 = jamais)")
-    g = p.add_argument_group("sorties")
+                   help="reconnect after S seconds without data (0 = never)")
+    g = p.add_argument_group("outputs")
     g.add_argument("--outServer", action="append", default=[], metavar="FMT:PORT",
-                   help="serveur TCP de sortie (FMT = beast|avr|avrmlat|sbs, alias msg=sbs)")
-    g.add_argument("--outConnect", action="append", default=[], metavar="FMT:HOTE:PORT",
-                   help="pousser un flux vers un serveur distant")
-    g.add_argument("--bind", default="0.0.0.0", help="adresse d'écoute (défaut 0.0.0.0)")
-    g.add_argument("--web", type=int, metavar="PORT", help="activer la carte web sur ce port")
-    g.add_argument("--write-json", metavar="DOSSIER",
-                   help="écrire aircraft.json/receiver.json dans ce dossier (style dump1090)")
+                   help="output TCP server (FMT = beast|avr|avrmlat|sbs, alias msg=sbs)")
+    g.add_argument("--outConnect", action="append", default=[], metavar="FMT:HOST:PORT",
+                   help="push a feed to a remote server")
+    g.add_argument("--bind", default="0.0.0.0", help="listen address (default 0.0.0.0)")
+    g.add_argument("--web", type=int, metavar="PORT", help="enable the web map on this port")
+    g.add_argument("--write-json", metavar="DIR",
+                   help="write aircraft.json/receiver.json to this directory (dump1090 style)")
     g.add_argument("--write-json-every", type=float, default=1.0, metavar="S")
-    g = p.add_argument_group("traitement")
+    g = p.add_argument_group("processing")
     g.add_argument("--location", type=parse_location, metavar="LAT:LON",
-                   help="position du récepteur (décodage local CPR, distances)")
+                   help="receiver location (local CPR decoding, distances)")
     g.add_argument("--max-range", type=float, metavar="KM",
-                   help="rejeter les positions au-delà de KM du récepteur "
-                        "(défaut 450 si --location, sinon pas de limite)")
+                   help="reject positions more than KM from the receiver "
+                        "(default 450 with --location, otherwise no limit)")
     g.add_argument("--dedup-window", type=float, default=1.0, metavar="S",
-                   help="fenêtre de déduplication entre sources (0 = désactivé)")
+                   help="de-duplication window between sources (0 = off)")
     g.add_argument("--aircraft-timeout", type=float, default=300, metavar="S",
-                   help="oublier un avion après S secondes sans message")
-    g = p.add_argument_group("divers")
+                   help="forget an aircraft after S seconds without messages")
+    g = p.add_argument_group("misc")
     g.add_argument("--stats-every", type=float, default=60, metavar="S",
-                   help="afficher des statistiques toutes les S secondes (0 = jamais)")
+                   help="log statistics every S seconds (0 = never)")
     g.add_argument("-v", "--verbose", action="store_true")
     g.add_argument("--version", action="version", version="adsbmix " + __version__)
     return p
@@ -138,14 +138,14 @@ async def housekeeping(hub, args):
             try:
                 write_json_files(hub, args.write_json)
             except OSError as e:
-                log.warning("écriture JSON impossible : %s", e)
+                log.warning("cannot write JSON: %s", e)
         if args.stats_every and now - last_stats >= args.stats_every:
             if last_stats:
                 st = hub.stats()
                 c = st["counters"]
-                srcs = ", ".join("%s=%s%.0f/s" % (s["name"], "" if s["connected"] else "(déconnecté) ",
+                srcs = ", ".join("%s=%s%.0f/s" % (s["name"], "" if s["connected"] else "(disconnected) ",
                                                   s["rate"]) for s in st["sources"])
-                log.info("avions %d (%d positionnés) | msgs %d ok %d invalides %d doublons %d | %s",
+                log.info("aircraft %d (%d with position) | msgs %d ok %d bad %d duplicates %d | %s",
                          st["aircraft"], st["aircraft_with_pos"], c["messages"], c["good"],
                          c["bad"], c["duplicates"], srcs)
             last_stats = now
@@ -184,7 +184,7 @@ async def amain(args):
         if args.web:
             servers.append(await WebServer(hub, args.bind, args.web).start())
     except OSError as e:
-        log.error("impossible d'ouvrir un port : %s", e)
+        log.error("cannot open a port: %s", e)
         return 1
 
     if args.write_json:
@@ -198,13 +198,13 @@ async def amain(args):
             try:
                 loop.add_signal_handler(sig, stop.set)
             except (NotImplementedError, RuntimeError):
-                pass                               # Windows : Ctrl+C -> KeyboardInterrupt
-    log.info("adsbmix %s démarré : %d entrée(s), %d sortie(s)%s", __version__,
+                pass                               # Windows: Ctrl+C -> KeyboardInterrupt
+    log.info("adsbmix %s started: %d input(s), %d output(s)%s", __version__,
              len(hub.sources), len(hub.outputs), ", web :%d" % args.web if args.web else "")
     try:
         await stop.wait()
     finally:
-        log.info("arrêt...")
+        log.info("stopping...")
         for t in tasks:
             t.cancel()
         for s in servers:
@@ -218,7 +218,7 @@ def main(argv=None):
                         format="%(asctime)s %(levelname)s %(message)s",
                         datefmt="%Y-%m-%d %H:%M:%S")
     if not args.inConnect and not args.inServer:
-        build_parser().error("au moins une entrée est requise (--inConnect ou --inServer)")
+        build_parser().error("at least one input is required (--inConnect or --inServer)")
     try:
         return asyncio.run(amain(args))
     except KeyboardInterrupt:

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,6 +17,7 @@
   header { padding:10px 12px; border-bottom:1px solid var(--line); }
   header h1 { margin:0 0 6px; font-size:15px; font-weight:600; }
   .kpis { display:flex; gap:14px; flex-wrap:wrap; color:var(--dim); }
+  .kpis i { font-style:normal; }
   .kpis b { color:var(--txt); font-variant-numeric:tabular-nums; }
   #sources { padding:6px 12px; border-bottom:1px solid var(--line); font-size:12px; }
   .src { display:flex; justify-content:space-between; gap:8px; padding:2px 0; }
@@ -44,10 +45,10 @@
     <header>
       <h1>adsbmix</h1>
       <div class="kpis">
-        <span>Avions <b id="k-ac">0</b></span>
-        <span>Positionnés <b id="k-pos">0</b></span>
+        <span><i data-t="aircraft">Aircraft</i> <b id="k-ac">0</b></span>
+        <span><i data-t="withpos">With position</i> <b id="k-pos">0</b></span>
         <span>Msg/s <b id="k-rate">0</b></span>
-        <span>Doublons <b id="k-dup">0</b></span>
+        <span><i data-t="dups">Duplicates</i> <b id="k-dup">0</b></span>
         <span>Uptime <b id="k-up">-</b></span>
       </div>
     </header>
@@ -55,9 +56,9 @@
     <div id="tablewrap">
       <table>
         <thead><tr>
-          <th data-k="flight">Vol</th><th data-k="hex">Hex</th><th data-k="squawk">Squawk</th>
-          <th data-k="alt">Alt (ft)</th><th data-k="gs">Vit (kt)</th><th data-k="track">Cap</th>
-          <th data-k="r_dst">Dist (km)</th><th data-k="nsrc">Src</th><th data-k="seen">Vu (s)</th>
+          <th data-k="flight" data-t="flight">Flight</th><th data-k="hex">Hex</th><th data-k="squawk">Squawk</th>
+          <th data-k="alt">Alt (ft)</th><th data-k="gs" data-t="speed">Speed (kt)</th><th data-k="track" data-t="track">Track</th>
+          <th data-k="r_dst">Dist (km)</th><th data-k="nsrc">Src</th><th data-k="seen" data-t="seen">Seen (s)</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
@@ -69,6 +70,17 @@
 "use strict";
 const state = { sortKey: "alt", sortDir: -1, selected: null, markers: {}, trails: {}, lastMsgs: null, lastNow: null };
 let map = null;
+// English by default, French when the browser prefers French
+const FR = (navigator.language || "").toLowerCase().startsWith("fr");
+const T = FR ? { aircraft: "Avions", withpos: "Positionnés", dups: "Doublons", flight: "Vol", speed: "Vit (kt)",
+  track: "Cap", seen: "Vu (s)", ground: "sol", dbl: "dbl", clients: "client(s)",
+  nomap: "Carte indisponible (pas d'accès à unpkg.com / OpenStreetMap). Le tableau fonctionne." }
+ : { ground: "ground", dbl: "dup", clients: "client(s)",
+  nomap: "Map unavailable (no access to unpkg.com / OpenStreetMap). The table still works." };
+function translatePage() {
+  document.documentElement.lang = FR ? "fr" : "en";
+  document.querySelectorAll("[data-t]").forEach(el => { if (T[el.dataset.t]) el.textContent = T[el.dataset.t]; });
+}
 
 function altColor(a) {
   if (a === "ground") return "#9aa5b1";
@@ -86,6 +98,7 @@ function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<":
 function fmtUp(s) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`; }
 
 async function init() {
+  translatePage();
   let rec = {};
   try { rec = await (await fetch("data/receiver.json")).json(); } catch (e) {}
   if (window.L) {
@@ -98,7 +111,7 @@ async function init() {
         L.circle([rec.lat, rec.lon], { radius: km * 1000, color: "#4fb3ff", weight: 1, opacity: .35, fill: false }).addTo(map);
     }
   } else {
-    document.getElementById("map").innerHTML = "<p style='padding:20px;color:#8a96a3'>Carte indisponible (pas d'accès à unpkg.com / OpenStreetMap). Le tableau fonctionne.</p>";
+    document.getElementById("map").innerHTML = `<p style='padding:20px;color:#8a96a3'>${T.nomap}</p>`;
   }
   document.querySelectorAll("th").forEach(th => th.onclick = () => {
     const k = th.dataset.k;
@@ -135,7 +148,7 @@ async function refresh() {
     const emerg = (a.emergency && a.emergency !== "none") || ["7500", "7600", "7700"].includes(a.squawk);
     const cls = [a.hex === state.selected ? "sel" : "", emerg ? "emerg" : "", a.lat == null ? "nopos" : ""].join(" ");
     return `<tr class="${cls}" data-hex="${esc(a.hex)}"><td>${esc(a.flight || "")}</td><td>${esc(a.hex)}</td>
-      <td>${esc(a.squawk || "")}</td><td>${a.alt_baro === "ground" ? "sol" : (a.alt_baro ?? "")}</td>
+      <td>${esc(a.squawk || "")}</td><td>${a.alt_baro === "ground" ? T.ground : (a.alt_baro ?? "")}</td>
       <td>${a.gs != null ? Math.round(a.gs) : ""}</td><td>${a.track != null ? Math.round(a.track) + "°" : ""}</td>
       <td>${a.r_dst ?? ""}</td><td title="${esc((a.sources || []).join(", "))}">${a.nsrc}</td><td>${a.seen}</td></tr>`;
   });
@@ -186,8 +199,8 @@ async function statsLoop() {
   document.getElementById("sources").innerHTML = st.sources.map(s =>
     `<div class="src"><span><span class="dot ${s.connected ? "on" : ""}"></span>${esc(s.name)}
       <span style="color:var(--dim)">${esc(s.detected || s.format)}</span></span>
-      <span>${s.rate} msg/s · ${s.good} ok · ${s.duplicates} dbl</span></div>`).join("") +
-    st.outputs.map(o => `<div class="src" style="color:var(--dim)"><span>→ ${esc(o.format)} ${esc(o.desc)}</span><span>${o.clients} client(s)</span></div>`).join("");
+      <span>${s.rate} msg/s · ${s.good} ok · ${s.duplicates} ${T.dbl}</span></div>`).join("") +
+    st.outputs.map(o => `<div class="src" style="color:var(--dim)"><span>→ ${esc(o.format)} ${esc(o.desc)}</span><span>${o.clients} ${T.clients}</span></div>`).join("");
 }
 
 init();

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lanceur en ligne de commande d'adsbmix / adsbmix command-line launcher
+# adsbmix command-line launcher
 for dir in /opt/adsbmix; do
     if [ -d "$dir/adsbmix" ]; then
         PYTHONPATH="$dir${PYTHONPATH:+:$PYTHONPATH}"

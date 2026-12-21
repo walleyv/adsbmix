@@ -1,4 +1,4 @@
-"""Mini serveur HTTP (asyncio) : carte web + API JSON."""
+"""Minimal HTTP server (asyncio): web map + JSON API."""
 import asyncio
 import json
 import logging
@@ -40,7 +40,7 @@ class WebServer:
         try:
             line = await asyncio.wait_for(reader.readline(), 10)
             parts = line.decode("latin-1").split()
-            while True:                                   # en-têtes ignorés
+            while True:                                   # headers are ignored
                 h = await asyncio.wait_for(reader.readline(), 10)
                 if h in (b"\r\n", b"\n", b""):
                     break
@@ -62,20 +62,20 @@ class WebServer:
             await writer.drain()
         except (OSError, asyncio.TimeoutError, UnicodeError):
             pass
-        except Exception:                                   # ne jamais tuer le serveur
-            log.exception("erreur HTTP")
+        except Exception:                                   # never kill the server
+            log.exception("HTTP error")
         finally:
             writer.close()
 
     async def start(self):
         server = await asyncio.start_server(self._handle, self.bind, self.port,
                                             reuse_address=True)
-        log.info("interface web sur http://%s:%s/", self.bind, self.port)
+        log.info("web interface on http://%s:%s/", self.bind, self.port)
         return server
 
 
 def write_json_files(hub, directory):
-    """Écrit aircraft.json / receiver.json (comme dump1090 --write-json)."""
+    """Writes aircraft.json / receiver.json (like dump1090 --write-json)."""
     now = time.time()
     files = {"aircraft.json": hub.tracker.to_json(now)}
     loc = hub.tracker.location

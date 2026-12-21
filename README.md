@@ -331,6 +331,8 @@ The map is at `http://PI-ADDRESS:PORT/`. It shows:
 - a sortable table (click a header); clicking a row centres the map on the aircraft;
 - the status of each source and the number of clients of each output.
 
+The page is in English, or in French when the browser is set to French.
+
 Map tiles come from the Internet (OpenStreetMap). Without Internet access on
 the browser side, only the table is shown.
 
@@ -410,7 +412,7 @@ sudo sh uninstall.sh --purge       # also remove the configuration and the user
 | Symptom | Cause and fix |
 |---|---|
 | Service failed, log says `address already in use` | An output port is already taken. Run `sudo ss -ltnp`, pick a free port in `/etc/adsbmix.conf`, then restart the service. |
-| Log says `connexion à … impossible` (cannot connect) | The source is off, the address or port is wrong, or a firewall is blocking. Test with `nc -vz HOST PORT`. adsbmix retries by itself. |
+| Log says `cannot connect to …` | The source is off, the address or port is wrong, or a firewall is blocking. Test with `nc -vz HOST PORT`. adsbmix retries by itself. |
 | No aircraft on the map, but aircraft in the table | No Internet access in the browser (map tiles), or no position yet: wait a few seconds or set `--location`. |
 | No distance shown | Set `--location`. |
 | Many "invalid" messages at start-up | Normal: Mode S replies are rejected until the aircraft has been identified. The rate drops afterwards. |
@@ -419,8 +421,7 @@ sudo sh uninstall.sh --purge       # also remove the configuration and the user
 | `sudo apt install adsbmix_…deb` cannot find the package | Put `./` in front of the file name. |
 | An `auto` source is not recognised | Specify the format, for example `beast:` or `sbs3:`. |
 
-Log messages are in French. For a detailed diagnosis, stop the service and run
-adsbmix by hand:
+For a detailed diagnosis, stop the service and run adsbmix by hand:
 
 ```
 sudo systemctl stop adsbmix

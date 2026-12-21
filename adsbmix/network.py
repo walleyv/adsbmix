@@ -1,4 +1,4 @@
-"""Entrées/sorties réseau et « hub » qui mélange toutes les sources."""
+"""Network inputs/outputs and the "hub" that mixes all sources."""
 import asyncio
 import logging
 import socket
@@ -10,7 +10,7 @@ from .framing import (encode_avr, encode_avrmlat, encode_beast, encode_sbs,
 
 log = logging.getLogger("adsbmix")
 
-MAX_CLIENT_BUFFER = 2 * 1024 * 1024   # client trop lent -> déconnecté
+MAX_CLIENT_BUFFER = 2 * 1024 * 1024   # client too slow -> disconnected
 
 
 def _keepalive(writer):
@@ -23,7 +23,7 @@ def _keepalive(writer):
 
 
 class Source:
-    """Une entrée (connexion sortante ou serveur d'écoute)."""
+    """One input (outgoing connection or listening server)."""
 
     def __init__(self, name, fmt, desc, hub):
         self.name = name
@@ -59,7 +59,7 @@ class Source:
                 if self.last_data else None}
 
     async def pump(self, reader, idle_timeout):
-        """Lit un flux jusqu'à sa fermeture."""
+        """Reads a feed until it closes."""
         parser = make_parser(self.fmt)
         while True:
             if idle_timeout:
@@ -73,7 +73,7 @@ class Source:
             self.process(parser.feed(data))
             if self.detected is None and getattr(parser, "detected", None):
                 self.detected = parser.detected
-                log.info("[%s] format détecté : %s", self.name, self.detected)
+                log.info("[%s] detected format: %s", self.name, self.detected)
 
 
 class Hub:
@@ -97,7 +97,7 @@ class Hub:
             s.send(data)
 
     def _is_dup(self, key, source, now):
-        """Doublon = même message reçu d'une AUTRE source dans la fenêtre."""
+        """Duplicate = same message received from ANOTHER source within the window."""
         if not self.dedup_window:
             return False
         prev = self._seen.get(key)
@@ -114,7 +114,7 @@ class Hub:
         now = time.time()
         self.counters["messages"] += 1
         source.messages += 1
-        if len(msg) == 2:                       # réponse Mode A/C
+        if len(msg) == 2:                       # Mode A/C reply
             self.counters["modeac"] += 1
             if self.sinks["beast"]:
                 self._emit("beast", encode_beast(msg, ts, sig))
@@ -189,17 +189,17 @@ class Hub:
 
 
 # --------------------------------------------------------------------------
-# Entrées
+# Inputs
 # --------------------------------------------------------------------------
 async def run_input_connect(source, host, port, idle_timeout):
-    """Se connecte à host:port et se reconnecte automatiquement."""
+    """Connects to host:port and reconnects automatically."""
     delay = 1
     while True:
         try:
             reader, writer = await asyncio.wait_for(
                 asyncio.open_connection(host, port), 10)
         except (OSError, asyncio.TimeoutError) as e:
-            log.warning("[%s] connexion à %s:%s impossible (%s), nouvel essai dans %ds",
+            log.warning("[%s] cannot connect to %s:%s (%s), retrying in %ds",
                         source.name, host, port, e or "timeout", delay)
             await asyncio.sleep(delay)
             delay = min(delay * 2, 30)
@@ -207,14 +207,14 @@ async def run_input_connect(source, host, port, idle_timeout):
         delay = 1
         _keepalive(writer)
         source.connected += 1
-        log.info("[%s] connecté à %s:%s", source.name, host, port)
+        log.info("[%s] connected to %s:%s", source.name, host, port)
         try:
             await source.pump(reader, idle_timeout)
-            log.warning("[%s] connexion fermée par %s:%s", source.name, host, port)
+            log.warning("[%s] connection closed by %s:%s", source.name, host, port)
         except asyncio.TimeoutError:
-            log.warning("[%s] aucune donnée depuis %ss, reconnexion", source.name, idle_timeout)
+            log.warning("[%s] no data for %ss, reconnecting", source.name, idle_timeout)
         except OSError as e:
-            log.warning("[%s] erreur : %s", source.name, e)
+            log.warning("[%s] error: %s", source.name, e)
         finally:
             source.connected -= 1
             writer.close()
@@ -222,31 +222,31 @@ async def run_input_connect(source, host, port, idle_timeout):
 
 
 async def start_input_server(source, bind, port, idle_timeout):
-    """Écoute sur un port : les récepteurs viennent pousser leurs données."""
+    """Listens on a port where receivers push their data."""
     async def handle(reader, writer):
         peer = writer.get_extra_info("peername")
         _keepalive(writer)
         source.connected += 1
-        log.info("[%s] client entrant %s", source.name, peer)
+        log.info("[%s] incoming client %s", source.name, peer)
         try:
             await source.pump(reader, idle_timeout)
         except (OSError, asyncio.TimeoutError) as e:
-            log.warning("[%s] client %s : %s", source.name, peer, e or "timeout")
+            log.warning("[%s] client %s: %s", source.name, peer, e or "timeout")
         finally:
             source.connected -= 1
             writer.close()
-            log.info("[%s] client %s déconnecté", source.name, peer)
+            log.info("[%s] client %s disconnected", source.name, peer)
 
     server = await asyncio.start_server(handle, bind, port, reuse_address=True)
-    log.info("[%s] écoute en entrée %s sur %s:%s", source.name, source.fmt, bind, port)
+    log.info("[%s] listening for %s input on %s:%s", source.name, source.fmt, bind, port)
     return server
 
 
 # --------------------------------------------------------------------------
-# Sorties
+# Outputs
 # --------------------------------------------------------------------------
 class _BufferedSink:
-    """Regroupe les écritures d'un même tour de boucle asyncio."""
+    """Batches the writes of one asyncio loop iteration."""
 
     def __init__(self, fmt, desc):
         self.fmt = fmt
@@ -271,7 +271,7 @@ class _BufferedSink:
 
 
 class OutputServer(_BufferedSink):
-    """Serveur TCP : chaque client connecté reçoit le flux (comme --outServer)."""
+    """TCP server: every connected client receives the feed (--outServer)."""
 
     def __init__(self, fmt, bind, port):
         super().__init__(fmt, "server %s:%s" % (bind, port))
@@ -282,23 +282,23 @@ class OutputServer(_BufferedSink):
     async def start(self):
         self.server = await asyncio.start_server(self._handle, self.bind, self.port,
                                                  reuse_address=True)
-        log.info("sortie %s en écoute sur %s:%s", self.fmt, self.bind, self.port)
+        log.info("%s output listening on %s:%s", self.fmt, self.bind, self.port)
         return self.server
 
     async def _handle(self, reader, writer):
         peer = writer.get_extra_info("peername")
         _keepalive(writer)
         self.clients.add(writer)
-        log.info("sortie %s:%s : client %s connecté", self.fmt, self.port, peer)
+        log.info("output %s:%s: client %s connected", self.fmt, self.port, peer)
         try:
             while await reader.read(4096):
-                pass                      # on ignore ce que le client envoie
+                pass                      # whatever the client sends is ignored
         except OSError:
             pass
         finally:
             self.clients.discard(writer)
             writer.close()
-            log.info("sortie %s:%s : client %s déconnecté", self.fmt, self.port, peer)
+            log.info("output %s:%s: client %s disconnected", self.fmt, self.port, peer)
 
     def write(self, data):
         for w in list(self.clients):
@@ -306,7 +306,7 @@ class OutputServer(_BufferedSink):
                 self.clients.discard(w)
                 continue
             if w.transport.get_write_buffer_size() > MAX_CLIENT_BUFFER:
-                log.warning("sortie %s:%s : client trop lent, déconnexion", self.fmt, self.port)
+                log.warning("output %s:%s: client too slow, disconnecting", self.fmt, self.port)
                 self.clients.discard(w)
                 w.close()
                 continue
@@ -318,7 +318,7 @@ class OutputServer(_BufferedSink):
 
 
 class OutputConnect(_BufferedSink):
-    """Connexion sortante vers un agrégateur / serveur distant (--outConnect)."""
+    """Outgoing connection to an aggregator / remote server (--outConnect)."""
 
     def __init__(self, fmt, host, port):
         super().__init__(fmt, "connect %s:%s" % (host, port))
@@ -333,7 +333,7 @@ class OutputConnect(_BufferedSink):
                 reader, writer = await asyncio.wait_for(
                     asyncio.open_connection(self.host, self.port), 10)
             except (OSError, asyncio.TimeoutError) as e:
-                log.warning("sortie %s -> %s:%s impossible (%s)", self.fmt,
+                log.warning("output %s -> %s:%s failed (%s)", self.fmt,
                             self.host, self.port, e or "timeout")
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 60)
@@ -341,7 +341,7 @@ class OutputConnect(_BufferedSink):
             delay = 1
             _keepalive(writer)
             self.writer = writer
-            log.info("sortie %s connectée à %s:%s", self.fmt, self.host, self.port)
+            log.info("%s output connected to %s:%s", self.fmt, self.host, self.port)
             try:
                 while await reader.read(4096):
                     pass
@@ -350,7 +350,7 @@ class OutputConnect(_BufferedSink):
             finally:
                 self.writer = None
                 writer.close()
-            log.warning("sortie %s -> %s:%s fermée", self.fmt, self.host, self.port)
+            log.warning("output %s -> %s:%s closed", self.fmt, self.host, self.port)
             await asyncio.sleep(delay)
 
     def write(self, data):
@@ -358,7 +358,7 @@ class OutputConnect(_BufferedSink):
         if w is None or w.is_closing():
             return
         if w.transport.get_write_buffer_size() > MAX_CLIENT_BUFFER:
-            log.warning("sortie %s -> %s:%s saturée, données perdues", self.fmt,
+            log.warning("output %s -> %s:%s saturated, data dropped", self.fmt,
                         self.host, self.port)
             return
         w.write(data)

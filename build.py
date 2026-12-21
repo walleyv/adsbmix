@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Construit les paquets de distribution / builds the distribution packages.
+"""Builds the distribution packages.
 
     python3 build.py
 
-Produit / produces, dans / in  dist/ :
-    adsbmix_<version>_all.deb   paquet Debian / Raspberry Pi OS
-    adsbmix-<version>.tar.gz    archive complète (sources, tests, scripts, docs)
-    SHA256SUMS                  empreintes / checksums
+Produces, in dist/:
+    adsbmix_<version>_all.deb   Debian / Raspberry Pi OS package
+    adsbmix-<version>.tar.gz    full archive (sources, tests, scripts, docs)
+    SHA256SUMS                  checksums
 
-Python pur : fonctionne aussi sous Windows ou macOS (pas besoin de dpkg-deb).
 Pure Python: also works on Windows or macOS (no dpkg-deb needed).
 """
 import gzip
@@ -39,7 +38,7 @@ EXECUTABLES = {"install.sh", "uninstall.sh", "build.py", "packaging/adsbmix",
 
 
 def read(rel):
-    """Lit un fichier ; les fichiers texte sont normalisés en fins de ligne LF."""
+    """Reads a file; text files are normalised to LF line endings."""
     with open(os.path.join(ROOT, rel), "rb") as fh:
         data = fh.read()
     if os.path.splitext(rel)[1] in TEXT_EXT:
@@ -59,7 +58,7 @@ def walk(rel_dir):
 
 
 class TarWriter:
-    """Archive tar.gz reproductible, propriétaire root, droits explicites."""
+    """Reproducible tar.gz archive, owned by root, with explicit permissions."""
 
     def __init__(self, path=None):
         self.buf = io.BytesIO()
@@ -207,8 +206,8 @@ def main():
     with open(os.path.join(DIST, "SHA256SUMS"), "w", newline="\n") as fh:
         fh.write("\n".join(sums) + "\n")
     print("adsbmix %s" % VERSION)
-    print("  %-34s %7d octets, %d fichiers" % (os.path.basename(deb), os.path.getsize(deb), n_deb))
-    print("  %-34s %7d octets, %d fichiers" % (os.path.basename(tgz), os.path.getsize(tgz), n_src))
+    print("  %-34s %7d bytes, %d files" % (os.path.basename(deb), os.path.getsize(deb), n_deb))
+    print("  %-34s %7d bytes, %d files" % (os.path.basename(tgz), os.path.getsize(tgz), n_src))
     print("  SHA256SUMS")
     return 0
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Log messages, command-line help, scripts, configuration file and code
+  comments are now in English.
+- The web map is in English, or in French when the browser is set to French.
+
 ## 1.1.0 — 2026-12-21
 
 - **New:** Kinetic SBS-1/SBS-3 binary input (`sbs3`, port 10001), with Mode S

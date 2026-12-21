@@ -1,12 +1,12 @@
-"""Décodage des messages Mode S / ADS-B (1090 MHz).
+"""Mode S / ADS-B message decoding (1090 MHz).
 
-Implémentation en Python pur : CRC Mode S, DF0/4/5/11/16/17/18/20/21,
-ADS-B (identification, positions air/sol CPR, vitesses, squawk d'urgence).
+Pure Python implementation: Mode S CRC, DF0/4/5/11/16/17/18/20/21,
+ADS-B (identification, CPR airborne/surface positions, velocities, emergency squawk).
 """
 import math
 
 # --------------------------------------------------------------------------
-# CRC Mode S (polynôme générateur 0x1FFF409, 24 bits)
+# Mode S CRC (generator polynomial 0x1FFF409, 24 bits)
 # --------------------------------------------------------------------------
 CRC_POLY = 0xFFF409
 _CRC_TABLE = []
@@ -19,7 +19,7 @@ del _i, _c
 
 
 def crc24(data):
-    """Reste CRC Mode S des octets donnés (parité à comparer aux 3 derniers octets)."""
+    """Mode S CRC remainder of the given bytes (parity to compare with the last 3 bytes)."""
     crc = 0
     table = _CRC_TABLE
     for b in data:
@@ -28,17 +28,17 @@ def crc24(data):
 
 
 def syndrome(msg):
-    """0 si le message est intact (DF11/17/18) ; adresse ICAO pour DF0/4/5/16/20/21."""
+    """0 if the message is intact (DF11/17/18); the ICAO address for DF0/4/5/16/20/21."""
     return crc24(msg[:-3]) ^ int.from_bytes(msg[-3:], "big")
 
 
 def getbits(v, nbits, first, last):
-    """Bits `first`..`last` (numérotés à partir de 1, comme dans les normes)."""
+    """Bits `first`..`last` (numbered from 1, as in the standards)."""
     return (v >> (nbits - last)) & ((1 << (last - first + 1)) - 1)
 
 
 # --------------------------------------------------------------------------
-# Champs élémentaires
+# Basic fields
 # --------------------------------------------------------------------------
 AIS_CHARSET = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ##### ###############0123456789######"
 EMERGENCY = ("none", "general", "lifeguard", "minfuel", "nordo",
@@ -55,7 +55,7 @@ def decode_callsign(v, nbits, first):
 
 
 def decode_id13(f):
-    """Champ identité 13 bits -> valeur 'hex Gillham' 0xABCD (une tétrade par chiffre)."""
+    """13-bit identity field -> 'Gillham hex' value 0xABCD (one nibble per digit)."""
     g = 0
     if f & 0x1000: g |= 0x0010  # C1
     if f & 0x0800: g |= 0x1000  # A1
@@ -77,7 +77,7 @@ def squawk_from_id13(f):
 
 
 def mode_a_to_c(a):
-    """Code Gillham (Mode A) -> altitude Mode C en centaines de pieds, ou None."""
+    """Gillham code (Mode A) -> Mode C altitude in hundreds of feet, or None."""
     if (a & 0xFFFF8889) or not (a & 0x00F0):
         return None
     hundreds = 0
@@ -103,12 +103,12 @@ def mode_a_to_c(a):
 
 
 def decode_ac13(f):
-    """Altitude 13 bits (DF0/4/16/20) en pieds, ou None."""
+    """13-bit altitude (DF0/4/16/20) in feet, or None."""
     if not f:
         return None
-    if f & 0x0040:          # bit M : altitude métrique (rarissime)
+    if f & 0x0040:          # M bit: metric altitude (very rare)
         return None
-    if f & 0x0010:          # bit Q : pas de 25 ft
+    if f & 0x0010:          # Q bit: 25 ft steps
         n = ((f & 0x1F80) >> 2) | ((f & 0x0020) >> 1) | (f & 0x000F)
         return n * 25 - 1000
     n = mode_a_to_c(decode_id13(f))
@@ -118,7 +118,7 @@ def decode_ac13(f):
 
 
 def decode_ac12(f):
-    """Altitude 12 bits (positions ADS-B) en pieds, ou None."""
+    """12-bit altitude (ADS-B positions) in feet, or None."""
     if not f:
         return None
     if f & 0x10:
@@ -132,7 +132,7 @@ def decode_ac12(f):
 
 
 def surface_speed(mov):
-    """Champ 'movement' des positions au sol -> nœuds."""
+    """'movement' field of surface positions -> knots."""
     if mov == 0 or mov > 124:
         return None
     if mov == 1:
@@ -160,7 +160,7 @@ _NL_A = 1.0 - math.cos(math.pi / 30.0)
 
 
 def cpr_nl(lat):
-    """Nombre de zones de longitude à une latitude donnée."""
+    """Number of longitude zones at a given latitude."""
     lat = abs(lat)
     if lat < 1e-9:
         return 59
@@ -184,7 +184,7 @@ def _norm_lon(lon):
 
 
 def cpr_global_airborne(even, odd, latest_odd):
-    """Décodage global à partir d'une paire paire/impaire (lat, lon) brutes."""
+    """Global decoding from an even/odd pair of raw (lat, lon) values."""
     lat0, lon0 = even
     lat1, lon1 = odd
     j = math.floor((59 * lat0 - 60 * lat1) / CPR_MAX + 0.5)
@@ -198,7 +198,7 @@ def cpr_global_airborne(even, odd, latest_odd):
         return None
     nl = cpr_nl(rlat0)
     if nl != cpr_nl(rlat1):
-        return None  # la paire chevauche une frontière de zone
+        return None  # the pair straddles a zone boundary
     m = math.floor((lon0 * (nl - 1) - lon1 * nl) / CPR_MAX + 0.5)
     if latest_odd:
         ni = max(nl - 1, 1)
@@ -212,7 +212,7 @@ def cpr_global_airborne(even, odd, latest_odd):
 
 
 def cpr_local(ref_lat, ref_lon, lat_cpr, lon_cpr, odd, surface):
-    """Décodage local d'un message unique par rapport à une position de référence."""
+    """Local decoding of a single message against a reference position."""
     span = 90.0 if surface else 360.0
     dlat = span / (59 if odd else 60)
     j = math.floor(ref_lat / dlat) + math.floor(
@@ -237,9 +237,9 @@ def haversine_km(lat1, lon1, lat2, lon2):
 
 
 # --------------------------------------------------------------------------
-# Décodage d'un message complet
+# Full message decoding
 # --------------------------------------------------------------------------
-NON_ICAO = 0x1000000  # drapeau ajouté à l'adresse pour les adresses non-ICAO (TIS-B...)
+NON_ICAO = 0x1000000  # flag added to non-ICAO addresses (TIS-B...)
 
 
 def _apply_fs(m, fs):
@@ -252,7 +252,7 @@ def _apply_fs(m, fs):
 
 
 def _decode_es(m, v, n):
-    """Champ ME (56 bits) des squitters étendus DF17/DF18."""
+    """ME field (56 bits) of DF17/DF18 extended squitters."""
     tc = getbits(v, n, 33, 37)
     m["tc"] = tc
     if 1 <= tc <= 4:
@@ -312,11 +312,11 @@ def _decode_es(m, v, n):
 
 
 def decode(msg, is_known=None):
-    """Décode un message Mode S brut (7 ou 14 octets).
+    """Decodes a raw Mode S message (7 or 14 bytes).
 
-    `is_known(icao)` sert à valider les messages dont la parité est
-    superposée à l'adresse (DF0/4/5/16/20/21). Retourne un dict, ou None
-    si le message est invalide ou invérifiable.
+    `is_known(icao)` validates messages whose parity is overlaid with the
+    address (DF0/4/5/16/20/21). Returns a dict, or None if the message is
+    invalid or cannot be checked.
     """
     ln = len(msg)
     if ln not in (7, 14):
@@ -332,7 +332,7 @@ def decode(msg, is_known=None):
     m = {"df": df}
 
     if df == 11:
-        if syn & ~0x7F:          # reste non nul hors identifiant d'interrogateur
+        if syn & ~0x7F:          # non-zero remainder outside the interrogator identifier
             return None
         icao = getbits(v, n, 9, 32)
         ca = getbits(v, n, 6, 8)

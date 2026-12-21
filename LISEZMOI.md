@@ -335,6 +335,9 @@ La carte s'ouvre à l'adresse `http://ADRESSE-DU-PI:PORT/`. Elle contient :
 - un tableau triable (cliquez sur un en-tête) ; un clic sur une ligne centre la carte sur l'avion ;
 - l'état de chaque source et le nombre de clients de chaque sortie.
 
+La page s'affiche en français si le navigateur est réglé en français, sinon en
+anglais.
+
 Les fonds de carte viennent d'Internet (OpenStreetMap). Sans Internet côté
 navigateur, seul le tableau s'affiche.
 
@@ -415,7 +418,7 @@ sudo sh uninstall.sh --purge       # supprime aussi la configuration et l'utilis
 | Symptôme | Cause et solution |
 |---|---|
 | Service en échec, journal : `address already in use` | Un port de sortie est déjà pris. Lancez `sudo ss -ltnp`, choisissez un port libre dans `/etc/adsbmix.conf`, puis redémarrez le service. |
-| Journal : `connexion à … impossible` | La source est éteinte, l'adresse ou le port est faux, ou un pare-feu bloque. Testez avec `nc -vz HÔTE PORT`. adsbmix réessaie tout seul. |
+| Journal : `cannot connect to …` (connexion impossible) | La source est éteinte, l'adresse ou le port est faux, ou un pare-feu bloque. Testez avec `nc -vz HÔTE PORT`. adsbmix réessaie tout seul. |
 | Aucun avion sur la carte, mais des avions dans le tableau | Pas d'accès Internet côté navigateur (fond de carte), ou pas encore de position : attendez quelques secondes ou réglez `--location`. |
 | Pas de distance affichée | Réglez `--location`. |
 | Beaucoup de messages « invalides » au démarrage | Normal : les réponses Mode S sont rejetées tant que l'avion n'a pas été identifié. Le taux baisse ensuite. |
@@ -424,7 +427,8 @@ sudo sh uninstall.sh --purge       # supprime aussi la configuration et l'utilis
 | `sudo apt install adsbmix_…deb` ne trouve pas le paquet | Ajoutez `./` devant le nom du fichier. |
 | Une source `auto` n'est pas reconnue | Précisez le format, par exemple `beast:` ou `sbs3:`. |
 
-Pour un diagnostic détaillé, arrêtez le service et lancez adsbmix à la main :
+Les messages du journal sont en anglais. Pour un diagnostic détaillé, arrêtez
+le service et lancez adsbmix à la main :
 
 ```
 sudo systemctl stop adsbmix

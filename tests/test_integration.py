@@ -1,4 +1,4 @@
-"""Test bout-en-bout : lance adsbmix, pousse des messages sur 2 entrées, lit les sorties."""
+"""End-to-end test: starts adsbmix, pushes messages to 2 inputs, reads the outputs."""
 import json
 import os
 import socket
@@ -51,7 +51,7 @@ class IntegrationTest(unittest.TestCase):
             for h in MSGS:
                 a.sendall(("*%s;\n" % h).encode())
                 time.sleep(0.05)
-                b.sendall(encode_beast(bytes.fromhex(h), ts=123, sig=200))  # doublon
+                b.sendall(encode_beast(bytes.fromhex(h), ts=123, sig=200))  # duplicate
                 time.sleep(0.05)
             time.sleep(0.5)
 
@@ -59,7 +59,7 @@ class IntegrationTest(unittest.TestCase):
             lines = sbs.recv(65536).decode().splitlines()
             self.assertTrue(any(l.startswith("MSG,1,") and "KLM1023" in l for l in lines), lines)
             self.assertTrue(any(l.startswith("MSG,3,") and ",52.257" in l for l in lines), lines)
-            self.assertEqual(len(lines), 4, lines)            # doublons supprimés
+            self.assertEqual(len(lines), 4, lines)            # duplicates removed
 
             bout.settimeout(2)
             ev = BeastParser().feed(bout.recv(65536))
@@ -69,7 +69,7 @@ class IntegrationTest(unittest.TestCase):
             ac = json.load(urllib.request.urlopen(base + "/data/aircraft.json", timeout=5))
             by_hex = {x["hex"]: x for x in ac["aircraft"]}
             self.assertEqual(by_hex["4840d6"]["flight"], "KLM1023")
-            # dernière trame reçue = impaire -> position de référence 52.26578, 3.93891
+            # last frame received is odd -> reference position 52.26578, 3.93891
             self.assertAlmostEqual(by_hex["40621d"]["lat"], 52.2658, places=3)
             self.assertAlmostEqual(by_hex["40621d"]["lon"], 3.9389, places=3)
             self.assertEqual(by_hex["485020"]["baro_rate"], -832)
