@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.9 = Raspberry Pi OS Bullseye, 3.11 = Bookworm, 3.13 = Trixie
+        # Python 3.9 = Raspberry Pi OS Bullseye, 3.11 = Bookworm, 3.13 = Trixie
         include:
           - {python: "3.9", os: ubuntu-22.04}
           - {python: "3.11", os: ubuntu-latest}
@@ -27,9 +27,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Tests
         run: python -m unittest discover -s tests -v
-      - name: Construire les paquets / build packages
+      - name: Build packages
         run: python build.py
-      - name: Vérifier le .deb / check the .deb
+      - name: Check the .deb
         if: matrix.python == '3.12'
         run: |
           dpkg-deb --info dist/adsbmix_*_all.deb

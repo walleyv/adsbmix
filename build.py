@@ -175,7 +175,7 @@ def build_deb():
         " Collects ADS-B / Mode S messages from several receivers (dump1090, readsb,\n"
         " Kinetic SBS-1/SBS-3...), removes duplicates, decodes them and redistributes\n"
         " them as Beast, AVR, SBS-30003 and dump1090-style JSON, with a live web map.\n"
-        " Melangeur de flux ADS-B / Mode S, avec carte web.\n" % (VERSION, installed_kb)
+        % (VERSION, installed_kb)
     ).encode("utf-8")
 
     ctl = TarWriter()
