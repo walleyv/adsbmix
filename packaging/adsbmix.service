@@ -1,0 +1,20 @@
+[Unit]
+Description=adsbmix - mélangeur de flux ADS-B / Mode S
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=adsbmix
+WorkingDirectory=/opt/adsbmix
+ExecStart=/usr/bin/python3 -m adsbmix @/etc/adsbmix.conf
+Restart=always
+RestartSec=5
+RuntimeDirectory=adsbmix
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

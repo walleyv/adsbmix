@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+    if ! id adsbmix >/dev/null 2>&1; then
+        useradd --system --no-create-home --shell /usr/sbin/nologin adsbmix
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+        systemctl enable adsbmix.service >/dev/null 2>&1 || true
+        if ! systemctl restart adsbmix.service; then
+            echo "adsbmix : le service ne démarre pas / the service does not start." >&2
+            echo "  journalctl -u adsbmix -n 20   ;   sudo ss -ltnp   (port déjà utilisé ? / port in use?)" >&2
+        fi
+    fi
+    echo "adsbmix : configuration /etc/adsbmix.conf ; documentation /usr/share/doc/adsbmix/"
+fi
+
+exit 0

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>adsbmix</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --bg:#14181d; --panel:#1c2229; --line:#2c343e; --txt:#d8dee6; --dim:#8a96a3; --acc:#4fb3ff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt);
+    font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  #app { display:flex; height:100%; }
+  #map { flex:1; min-width:0; background:#0e1114; }
+  #side { width:460px; max-width:50vw; display:flex; flex-direction:column; background:var(--panel);
+    border-left:1px solid var(--line); }
+  header { padding:10px 12px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0 0 6px; font-size:15px; font-weight:600; }
+  .kpis { display:flex; gap:14px; flex-wrap:wrap; color:var(--dim); }
+  .kpis b { color:var(--txt); font-variant-numeric:tabular-nums; }
+  #sources { padding:6px 12px; border-bottom:1px solid var(--line); font-size:12px; }
+  .src { display:flex; justify-content:space-between; gap:8px; padding:2px 0; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:#d9534f; }
+  .dot.on { background:#3fbf6f; }
+  #tablewrap { flex:1; overflow:auto; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th,td { padding:3px 6px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
+  th { position:sticky; top:0; background:var(--panel); color:var(--dim); font-weight:500; cursor:pointer; user-select:none; }
+  th:first-child,td:first-child,th:nth-child(2),td:nth-child(2) { text-align:left; }
+  tr:hover td { background:#242b33; }
+  tr.sel td { background:#16324a; }
+  tr.emerg td { color:#ff6b6b; }
+  tr.nopos td { color:var(--dim); }
+  .plane { background:none; border:none; }
+  .lbl { background:rgba(20,24,29,.8); color:var(--txt); border:none; box-shadow:none; font-size:11px; padding:0 3px; }
+  .lbl:before { display:none; }
+  @media (max-width:800px) { #app { flex-direction:column; } #side { width:auto; max-width:none; height:45%; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map"></div>
+  <div id="side">
+    <header>
+      <h1>adsbmix</h1>
+      <div class="kpis">
+        <span>Avions <b id="k-ac">0</b></span>
+        <span>Positionnés <b id="k-pos">0</b></span>
+        <span>Msg/s <b id="k-rate">0</b></span>
+        <span>Doublons <b id="k-dup">0</b></span>
+        <span>Uptime <b id="k-up">-</b></span>
+      </div>
+    </header>
+    <div id="sources"></div>
+    <div id="tablewrap">
+      <table>
+        <thead><tr>
+          <th data-k="flight">Vol</th><th data-k="hex">Hex</th><th data-k="squawk">Squawk</th>
+          <th data-k="alt">Alt (ft)</th><th data-k="gs">Vit (kt)</th><th data-k="track">Cap</th>
+          <th data-k="r_dst">Dist (km)</th><th data-k="nsrc">Src</th><th data-k="seen">Vu (s)</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+const state = { sortKey: "alt", sortDir: -1, selected: null, markers: {}, trails: {}, lastMsgs: null, lastNow: null };
+let map = null;
+
+function altColor(a) {
+  if (a === "ground") return "#9aa5b1";
+  if (typeof a !== "number") return "#cccccc";
+  const t = Math.max(0, Math.min(1, a / 40000));
+  return `hsl(${Math.round(20 + t * 260)},85%,58%)`;
+}
+function planeSvg(color, track, sel) {
+  const s = sel ? 30 : 24;
+  return `<svg width="${s}" height="${s}" viewBox="-12 -12 24 24" style="transform:rotate(${track || 0}deg)">
+    <path d="M0,-11 L2,-3 L10,2 L10,4 L2,2 L1.5,8 L4,10 L4,11 L0,10 L-4,11 L-4,10 L-1.5,8 L-2,2 L-10,4 L-10,2 L-2,-3 Z"
+      fill="${color}" stroke="${sel ? '#fff' : '#000'}" stroke-width="${sel ? 1.2 : 0.7}"/></svg>`;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function fmtUp(s) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`; }
+
+async function init() {
+  let rec = {};
+  try { rec = await (await fetch("data/receiver.json")).json(); } catch (e) {}
+  if (window.L) {
+    map = L.map("map", { worldCopyJump: true }).setView([rec.lat ?? 50, rec.lon ?? 10], rec.lat != null ? 8 : 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      { maxZoom: 18, attribution: "&copy; OpenStreetMap" }).addTo(map);
+    if (rec.lat != null) {
+      L.circleMarker([rec.lat, rec.lon], { radius: 5, color: "#fff", fillColor: "#4fb3ff", fillOpacity: 1 }).addTo(map);
+      for (const km of [100, 200, 300])
+        L.circle([rec.lat, rec.lon], { radius: km * 1000, color: "#4fb3ff", weight: 1, opacity: .35, fill: false }).addTo(map);
+    }
+  } else {
+    document.getElementById("map").innerHTML = "<p style='padding:20px;color:#8a96a3'>Carte indisponible (pas d'accès à unpkg.com / OpenStreetMap). Le tableau fonctionne.</p>";
+  }
+  document.querySelectorAll("th").forEach(th => th.onclick = () => {
+    const k = th.dataset.k;
+    state.sortDir = state.sortKey === k ? -state.sortDir : (k === "flight" || k === "hex" ? 1 : -1);
+    state.sortKey = k;
+  });
+  refresh(); setInterval(refresh, 1000);
+  statsLoop(); setInterval(statsLoop, 5000);
+}
+
+function select(hex) {
+  state.selected = state.selected === hex ? null : hex;
+  const m = state.markers[hex];
+  if (state.selected && m && map) map.panTo(m.getLatLng());
+}
+
+async function refresh() {
+  let data;
+  try { data = await (await fetch("data/aircraft.json")).json(); } catch (e) { return; }
+  const list = data.aircraft.map(a => ({ ...a, alt: a.alt_baro === "ground" ? 0 : a.alt_baro, nsrc: (a.sources || []).length }));
+  if (state.lastMsgs !== null && data.now > state.lastNow)
+    document.getElementById("k-rate").textContent = Math.round((data.messages - state.lastMsgs) / (data.now - state.lastNow));
+  state.lastMsgs = data.messages; state.lastNow = data.now;
+  document.getElementById("k-ac").textContent = list.length;
+  document.getElementById("k-pos").textContent = list.filter(a => a.lat != null).length;
+
+  const k = state.sortKey, d = state.sortDir;
+  list.sort((a, b) => {
+    const x = a[k], y = b[k];
+    if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+    return (x < y ? -1 : x > y ? 1 : 0) * d;
+  });
+  const rows = list.map(a => {
+    const emerg = (a.emergency && a.emergency !== "none") || ["7500", "7600", "7700"].includes(a.squawk);
+    const cls = [a.hex === state.selected ? "sel" : "", emerg ? "emerg" : "", a.lat == null ? "nopos" : ""].join(" ");
+    return `<tr class="${cls}" data-hex="${esc(a.hex)}"><td>${esc(a.flight || "")}</td><td>${esc(a.hex)}</td>
+      <td>${esc(a.squawk || "")}</td><td>${a.alt_baro === "ground" ? "sol" : (a.alt_baro ?? "")}</td>
+      <td>${a.gs != null ? Math.round(a.gs) : ""}</td><td>${a.track != null ? Math.round(a.track) + "°" : ""}</td>
+      <td>${a.r_dst ?? ""}</td><td title="${esc((a.sources || []).join(", "))}">${a.nsrc}</td><td>${a.seen}</td></tr>`;
+  });
+  const tb = document.getElementById("rows");
+  tb.innerHTML = rows.join("");
+  tb.querySelectorAll("tr").forEach(tr => tr.onclick = () => select(tr.dataset.hex));
+  if (map) drawMap(list);
+}
+
+function drawMap(list) {
+  const seen = new Set();
+  for (const a of list) {
+    if (a.lat == null) continue;
+    seen.add(a.hex);
+    const sel = a.hex === state.selected;
+    const icon = L.divIcon({ className: "plane", html: planeSvg(altColor(a.alt_baro), a.track, sel), iconSize: [sel ? 30 : 24, sel ? 30 : 24], iconAnchor: [sel ? 15 : 12, sel ? 15 : 12] });
+    const ll = [a.lat, a.lon];
+    let m = state.markers[a.hex];
+    if (!m) {
+      m = L.marker(ll, { icon }).addTo(map).on("click", () => select(a.hex));
+      m.bindTooltip("", { permanent: false, direction: "right", className: "lbl", offset: [10, 0] });
+      state.markers[a.hex] = m;
+      state.trails[a.hex] = L.polyline([], { color: altColor(a.alt_baro), weight: 1.5, opacity: .6 }).addTo(map);
+    } else {
+      m.setLatLng(ll); m.setIcon(icon);
+    }
+    m.setTooltipContent(`${esc(a.flight || a.hex)}<br>${a.alt_baro ?? "?"} ft · ${a.gs != null ? Math.round(a.gs) : "?"} kt`);
+    const tr = state.trails[a.hex], pts = tr.getLatLngs(), last = pts[pts.length - 1];
+    if (!last || last.lat !== a.lat || last.lng !== a.lon) {
+      tr.addLatLng(ll);
+      if (pts.length > 300) tr.setLatLngs(pts.slice(-300));
+    }
+    tr.setStyle({ color: altColor(a.alt_baro), opacity: sel ? 1 : .5, weight: sel ? 2.5 : 1.5 });
+  }
+  for (const hex of Object.keys(state.markers)) {
+    if (!seen.has(hex)) {
+      map.removeLayer(state.markers[hex]); map.removeLayer(state.trails[hex]);
+      delete state.markers[hex]; delete state.trails[hex];
+    }
+  }
+}
+
+async function statsLoop() {
+  let st;
+  try { st = await (await fetch("data/stats.json")).json(); } catch (e) { return; }
+  document.getElementById("k-dup").textContent = st.counters.duplicates;
+  document.getElementById("k-up").textContent = fmtUp(st.uptime);
+  document.getElementById("sources").innerHTML = st.sources.map(s =>
+    `<div class="src"><span><span class="dot ${s.connected ? "on" : ""}"></span>${esc(s.name)}
+      <span style="color:var(--dim)">${esc(s.detected || s.format)}</span></span>
+      <span>${s.rate} msg/s · ${s.good} ok · ${s.duplicates} dbl</span></div>`).join("") +
+    st.outputs.map(o => `<div class="src" style="color:var(--dim)"><span>→ ${esc(o.format)} ${esc(o.desc)}</span><span>${o.clients} client(s)</span></div>`).join("");
+}
+
+init();
+</script>
+</body>
+</html>

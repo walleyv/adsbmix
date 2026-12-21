@@ -1,0 +1,4 @@
+# Fins de ligne Linux partout (scripts shell et paquets Debian)
+* text=auto eol=lf
+*.deb binary
+*.gz binary

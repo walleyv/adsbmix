@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+      - name: Construire les paquets / build packages
+        run: python build.py
+      - name: Vérifier le .deb / check the .deb
+        if: matrix.python == '3.12'
+        run: |
+          dpkg-deb --info dist/adsbmix_*_all.deb
+          dpkg-deb --contents dist/adsbmix_*_all.deb
+          sh -n packaging/debian/postinst && sh -n packaging/debian/prerm && sh -n packaging/debian/postrm
+          sh -n install.sh && sh -n uninstall.sh

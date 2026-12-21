@@ -1,0 +1,49 @@
+name: Release
+
+# Publier une version / publish a release:
+#   1. mettre à jour __version__ dans adsbmix/__init__.py et CHANGELOG.md
+#   2. git tag v1.2.0 && git push origin v1.2.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests
+        run: python -m unittest discover -s tests
+      - name: Vérifier que le tag correspond à la version / check tag matches version
+        run: |
+          v=$(python -c "import adsbmix; print(adsbmix.__version__)")
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME != version $v"; exit 1; }
+      - name: Construire / build
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          python build.py
+          dpkg-deb --info dist/adsbmix_*_all.deb
+      - name: Notes de version / release notes
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## "v" " {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+          cat >> notes.md <<'EOF'
+
+          ---
+          **Installation (Raspberry Pi / Debian)**
+          ```
+          sudo apt install ./adsbmix_VERSION_all.deb
+          ```
+          Documentation : [LISEZMOI.md](REPOURL/blob/main/LISEZMOI.md) (français) · [README.md](REPOURL/blob/main/README.md) (English)
+          EOF
+          sed -i -e "s/VERSION/$v/" -e "s#REPOURL#$GITHUB_SERVER_URL/$GITHUB_REPOSITORY#g" notes.md
+      - name: Publier / publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "adsbmix ${GITHUB_REF_NAME#v}" --notes-file notes.md
