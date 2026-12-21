@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 — 2026-12-21
 
 - Log messages, command-line help, scripts, configuration file and code
   comments are now in English.

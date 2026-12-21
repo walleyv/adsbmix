@@ -75,8 +75,8 @@ Two files are provided. You only need one installation method.
 
 | File | Use |
 |---|---|
-| `adsbmix_1.1.0_all.deb` | **Recommended.** Debian package, installed with `apt`. |
-| `adsbmix-1.1.0.tar.gz` | Full archive: source, tests, `install.sh` and `uninstall.sh` scripts, documentation. |
+| `adsbmix_1.1.1_all.deb` | **Recommended.** Debian package, installed with `apt`. |
+| `adsbmix-1.1.1.tar.gz` | Full archive: source, tests, `install.sh` and `uninstall.sh` scripts, documentation. |
 
 Once installed:
 
@@ -98,7 +98,7 @@ Replace `pi` with the Pi's user name and `192.168.1.50` with its address.
 **From Windows (PowerShell), macOS or Linux**: `scp` is already installed.
 
 ```
-scp adsbmix_1.1.0_all.deb pi@192.168.1.50:~/
+scp adsbmix_1.1.1_all.deb pi@192.168.1.50:~/
 ```
 
 On the first connection, SSH asks you to confirm the Pi's fingerprint: type
@@ -118,7 +118,7 @@ normal.
 On the Pi:
 
 ```
-sudo apt install ./adsbmix_1.1.0_all.deb
+sudo apt install ./adsbmix_1.1.1_all.deb
 ```
 
 The `./` is required: it tells `apt` that this is a local file. The
@@ -131,8 +131,8 @@ installation:
 ### 5.2 With the archive and the script
 
 ```
-tar xzf adsbmix-1.1.0.tar.gz
-cd adsbmix-1.1.0
+tar xzf adsbmix-1.1.1.tar.gz
+cd adsbmix-1.1.1
 python3 -m unittest discover -s tests     # optional: 16 tests, about 2 seconds
 sudo sh install.sh
 ```
@@ -143,8 +143,8 @@ started and, if not, prints the last lines of its log.
 ### 5.3 Without installing (trial)
 
 ```
-tar xzf adsbmix-1.1.0.tar.gz
-cd adsbmix-1.1.0
+tar xzf adsbmix-1.1.1.tar.gz
+cd adsbmix-1.1.1
 python3 -m adsbmix --inConnect 127.0.0.1:30005 --outServer sbs:35003 --web 8090
 ```
 
